@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>간호부 24시간 보고서</title>
+<style>
+  :root {
+    --mist: #e9f0ee; --sheet: #fff; --ink: #17322d; --soft: #55706a; --line: #c9d7d3;
+    --action: #17614f; --alert: #a3341f; --alert-bg: #fdeee9;
+    --s: #2c7a67; --d: #f3c445; --e: #b94f2b; --n: #26386b;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0; background: var(--mist); color: var(--ink);
+    font: 1rem/1.55 "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    word-break: keep-all; overflow-wrap: anywhere;
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+  h1, h2, p { margin: 0; }
+  h1, h2 { font-size: 1.375rem; line-height: 1.3; letter-spacing: -.02em; }
+
+  button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--sheet); cursor: pointer; }
+  button:hover { border-color: var(--action); }
+  button.primary { background: var(--action); border-color: var(--action); color: #fff; font-weight: 700; }
+  button:disabled { opacity: .55; cursor: default; }
+  input, textarea { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #8ba39d; border-radius: 6px; background: #fff; }
+  textarea { min-height: 120px; resize: vertical; }
+
+  .login { max-width: 380px; margin: 12vh auto 0; padding: 0 20px; display: grid; gap: 16px; }
+  .login label { display: grid; gap: 4px; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 14px 24px; }
+  .bar input { width: 170px; }
+  .bar .out { margin-left: auto; }
+  main { padding: 0 24px 48px; }
+
+  .sheet { background: var(--sheet); border-top: 6px solid var(--ink); }
+  .head { padding: 20px 24px; }
+  .head p { color: var(--soft); }
+  .edit { max-width: 760px; margin: 0 auto; }
+
+  /* 근무 줄: 왼쪽 글자 칸의 색이 하루의 시간대를 나타낸다 */
+  .shift { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; border-top: 1px solid var(--line); min-height: 68px; }
+  .shift > :first-child { align-self: stretch; display: grid; place-items: center; font-size: 1.625rem; font-weight: 800; color: #fff; }
+  .shift > :nth-child(2) { margin: 10px 0 10px 16px; }
+  .shift > :last-child { min-width: 64px; padding: 0 16px; text-align: right; font-variant-numeric: tabular-nums; }
+  .shift input { width: calc(100% - 16px); }
+  .S { background: var(--s); } .D { background: var(--d); color: var(--ink) !important; } .E { background: var(--e); } .N { background: var(--n); }
+
+  .counts { display: flex; flex-wrap: wrap; gap: 12px 32px; padding: 16px 24px; border-top: 1px solid var(--line); }
+  .counts label { display: flex; align-items: center; gap: 8px; }
+  .counts input { width: 88px; text-align: right; }
+  .counts b { font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+  .notes { padding: 16px 24px 20px; border-top: 1px solid var(--line); display: grid; gap: 6px; align-content: start; }
+  .notes small, .empty { color: var(--soft); }
+  .notes p { white-space: pre-wrap; }
+  .save { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 0 24px 24px; }
+
+  .board { display: grid; gap: 24px; max-width: 1320px; margin: 0 auto; }
+  @media (min-width: 900px) {
+    .board { grid-template-columns: 1fr 1fr; grid-template-rows: repeat(7, auto); gap: 0 24px; }
+    .board .sheet { display: grid; grid-row: span 7; grid-template-rows: subgrid; }
+  }
+  .missing { color: var(--alert); font-weight: 700; }
+  .error { color: var(--alert); }
+  .conflict { max-width: 760px; margin: 0 auto 20px; padding: 20px 24px; background: var(--alert-bg); display: grid; gap: 14px; }
+  .conflict .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  @media (max-width: 560px) {
+    .bar { padding: 12px; } main { padding: 0 0 40px; }
+    .shift { grid-template-columns: 52px 1fr auto; } .shift > :last-child { min-width: 52px; padding: 0 12px; }
+    .head, .counts, .notes { padding-left: 16px; padding-right: 16px; } .save { padding: 0 16px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<form id="login" class="login" hidden>
+  <h1>간호부 24시간 보고서</h1>
+  <label>이메일 <input name="email" type="email" autocomplete="username" required></label>
+  <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary">로그인</button>
+  <p id="loginMsg" class="error" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+  <div class="bar">
+    <button type="button" id="prev" aria-label="이전 날">이전</button>
+    <input type="date" id="date" aria-label="보고서 날짜" required>
+    <button type="button" id="next" aria-label="다음 날">다음</button>
+    <button type="button" id="today">오늘</button>
+    <button type="button" id="reload">새로고침</button>
+    <button type="button" id="logout" class="out">로그아웃</button>
+  </div>
+  <main>
+    <p id="loadMsg" class="head error" role="alert" hidden></p>
+    <div id="conflict" class="conflict" role="alert" hidden></div>
+    <form id="edit" class="sheet edit" hidden></form>
+    <div id="board" class="board" hidden></div>
+  </main>
+</div>
+
+<script src="vendor/supabase-2.121.0.js"></script>
+<script src="config.js"></script>
+<script>
+const TITLES = { center: "간호부 24시간 보고서(조리원)", ward: "간호과 24시간 보고서(병동)" };
+const SHIFTS = ["s", "d", "e", "n"];
+const $ = (id) => document.getElementById(id);
+const db = supabase.createClient(CONFIG.url, CONFIG.key);
+
+let role = null;   // center | ward | manager
+let base = null;   // 화면을 열 때 읽은 보고서. 없으면 미작성
+let shown = "";    // 화면에 불러온 날짜
+let dirty = false;
+let loadNo = 0;    // 날짜를 빠르게 바꿀 때 늦게 온 응답을 버린다
+
+// 글자는 항상 text로 넣는다. innerHTML은 쓰지 않는다.
+function h(tag, props = {}, ...kids) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...kids.filter((k) => k != null));
+  return el;
+}
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+const shiftDay = (ymd, by) => new Date(Date.parse(ymd) + by * 864e5).toISOString().slice(0, 10);
+const parseNames = (text) => text.split(/[,，、\n]/).map((x) => x.trim()).filter(Boolean);
+const savedAt = (iso) => new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
+const canLeave = () => !dirty || confirm("저장하지 않은 내용이 있습니다. 저장하지 않고 이동할까요?");
+
+/* 로그인 */
+function showLogin(msg = "") {
+  $("app").hidden = true;
+  $("login").hidden = false;
+  $("loginMsg").textContent = msg;
+}
+
+async function enter(user) {
+  const next = user.app_metadata?.nursing_role;
+  if (!(next in TITLES) && next !== "manager") {
+    await db.auth.signOut({ scope: "local" });
+    return showLogin("이 계정에는 보고서 권한이 없습니다. 담당자에게 권한 설정을 요청하세요.");
+  }
+  const resume = dirty && next === role; // 로그인이 만료됐던 경우 입력하던 내용을 그대로 둔다
+  role = next;
+  $("login").hidden = true;
+  $("app").hidden = false;
+  if (resume) return setStatus("다시 로그인했습니다. 저장을 눌러 주세요.");
+  dirty = false;
+  $("date").value = today();
+  load();
+}
+
+$("login").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const form = ev.target, btn = form.querySelector("button");
+  btn.disabled = true;
+  $("loginMsg").textContent = "";
+  const { data, error } = await db.auth.signInWithPassword({ email: form.email.value, password: form.password.value });
+  btn.disabled = false;
+  form.password.value = "";
+  if (error) {
+    $("loginMsg").textContent = error.code === "invalid_credentials"
+      ? "이메일 또는 비밀번호가 맞지 않습니다."
+      : "로그인하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.";
+    return;
+  }
+  enter(data.user);
+};
+
+$("logout").onclick = async () => {
+  if (!canLeave()) return;
+  dirty = false;
+  await db.auth.signOut({ scope: "local" }); // 같은 계정을 쓰는 다른 기기는 로그인 상태를 유지한다
+  $("edit").replaceChildren();
+  $("board").replaceChildren();
+  showLogin();
+};
+
+/* 불러오기 */
+async function load() {
+  const date = $("date").value, no = ++loadNo;
+  $("conflict").hidden = $("loadMsg").hidden = true;
+  $("edit").hidden = $("board").hidden = true;
+  const { data, error, status } = await db.from("reports").select().eq("report_date", date);
+  if (no !== loadNo) return;
+  if (status === 401) return showLogin("로그인이 만료되었습니다. 다시 로그인하세요.");
+  if (error) {
+    $("loadMsg").textContent = "보고서를 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침을 누르세요.";
+    $("loadMsg").hidden = false;
+    return;
+  }
+  shown = date;
+  dirty = false;
+  if (role === "manager") {
+    $("board").replaceChildren(...Object.keys(TITLES).map((dept) => sheet(dept, data.find((r) => r.dept === dept))));
+    $("board").hidden = false;
+  } else {
+    base = data[0] ?? null;
+    fillForm(base);
+    $("edit").hidden = false;
+  }
+}
+
+function go(date) {
+  if (!date || !canLeave()) return void ($("date").value = shown);
+  $("date").value = date;
+  load();
+}
+$("date").onchange = (ev) => go(ev.target.value);
+$("prev").onclick = () => go(shiftDay($("date").value, -1));
+$("next").onclick = () => go(shiftDay($("date").value, 1));
+$("today").onclick = () => go(today());
+$("reload").onclick = () => go($("date").value);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && role === "manager" && !$("app").hidden) load();
+});
+window.addEventListener("beforeunload", (ev) => { if (dirty) ev.preventDefault(); });
+
+/* 보고서 한 장(보기 전용) */
+function shiftRow(key, middle, count) {
+  return h("div", { className: "shift" }, h("span", { className: key.toUpperCase() }, key.toUpperCase()), middle, count);
+}
+
+function sheet(dept, r) {
+  const people = (n) => (n == null ? "미입력" : h("span", {}, h("b", {}, String(n)), "명"));
+  return h("section", { className: "sheet" },
+    h("div", { className: "head" },
+      h("h2", {}, TITLES[dept]),
+      r ? h("p", {}, `마지막 저장 ${savedAt(r.updated_at)}`) : h("p", { className: "missing" }, "아직 작성하지 않았습니다")),
+    ...SHIFTS.map((k) => shiftRow(k,
+      r?.[k].length ? h("span", {}, r[k].join(", ")) : h("span", { className: "empty" }, "없음"),
+      h("span", {}, `${r?.[k].length ?? 0}명`))),
+    h("div", { className: "notes" }, h("strong", {}, "특이사항"),
+      r?.notes ? h("p", {}, r.notes) : h("p", { className: "empty" }, "없음")),
+    dept === "center" ? h("div", { className: "counts" },
+      h("span", {}, "입실 예정 ", people(r?.admit_expected)),
+      h("span", {}, "퇴실 예정 ", people(r?.discharge_expected))) : null);
+}
+
+/* 작성 화면 */
+function fillForm(r) {
+  const count = (name, label) => h("label", {}, label,
+    h("input", { name, type: "number", min: 0, max: 999, step: 1, inputMode: "numeric", value: r?.[name] ?? "" }), "명");
+  $("edit").replaceChildren(
+    h("div", { className: "head" },
+      h("h1", {}, TITLES[role]),
+      h("p", {}, "이름은 쉼표로 구분해 적습니다. N 근무는 근무를 시작한 날짜에 적습니다.")),
+    ...SHIFTS.map((k) => {
+      const out = h("output", {});
+      const input = h("input", { name: k, value: r?.[k].join(", ") ?? "", placeholder: "이름, 이름, 이름", autocomplete: "off" });
+      input.setAttribute("aria-label", `${k.toUpperCase()} 근무자 이름`);
+      const recount = () => { out.value = `${parseNames(input.value).length}명`; };
+      input.addEventListener("input", recount);
+      recount();
+      return shiftRow(k, input, out);
+    }),
+    role === "center" ? h("div", { className: "counts" },
+      count("admit_expected", "입실 예정"), count("discharge_expected", "퇴실 예정")) : "",
+    h("label", { className: "notes" }, h("strong", {}, "특이사항"),
+      h("small", {}, "환자 이름이나 진료 내용은 적지 마세요."),
+      h("textarea", { name: "notes", maxLength: 5000, value: r?.notes ?? "" })),
+    h("div", { className: "save" },
+      h("button", { className: "primary", id: "saveBtn" }, "저장"),
+      h("span", { id: "status" })));
+  $("status").setAttribute("role", "status");
+  setStatus(r ? `마지막 저장 ${savedAt(r.updated_at)}` : "아직 작성하지 않았습니다");
+}
+
+function setStatus(text, bad = false) {
+  $("status").textContent = text;
+  $("status").className = bad ? "error" : "";
+}
+$("edit").addEventListener("input", () => { dirty = true; setStatus("저장하지 않은 내용이 있습니다"); });
+
+$("edit").onsubmit = async (ev) => {
+  ev.preventDefault();
+  const f = ev.target.elements;
+  const num = (name) => (f[name]?.value ? Number(f[name].value) : null);
+  const row = {
+    ...Object.fromEntries(SHIFTS.map((k) => [k, parseNames(f[k].value)])),
+    admit_expected: num("admit_expected"), discharge_expected: num("discharge_expected"),
+    notes: f.notes.value.trim(),
+  };
+  const key = { dept: role, report_date: shown };
+
+  // 저장하는 동안 입력을 잠가, 저장되지 않은 글자가 저장된 것처럼 보이지 않게 한다.
+  const lock = (on) => { for (const el of f) el.disabled = on; for (const b of document.querySelectorAll(".bar button, .bar input")) b.disabled = on; };
+  lock(true);
+  setStatus("저장하는 중");
+  // 내가 읽은 뒤 바뀌지 않았을 때만 저장한다.
+  const q = base
+    ? db.from("reports").update(row).match({ ...key, updated_at: base.updated_at })
+    : db.from("reports").insert({ ...key, ...row });
+  const { data, error, status } = await q.select().maybeSingle();
+  lock(false);
+
+  if (status === 401) return showLogin("로그인이 만료되었습니다. 다시 로그인하면 입력한 내용을 저장할 수 있습니다.");
+  if (error?.code === "23505" || (!error && !data)) return showConflict(key);
+  if (error) return setStatus("저장하지 못했습니다. 입력한 내용은 그대로 있으니 연결을 확인하고 다시 저장하세요.", true);
+  base = data;
+  dirty = false;
+  $("conflict").hidden = true;
+  fillForm(base);
+  setStatus(`저장했습니다. ${savedAt(base.updated_at)}`);
+};
+
+async function showConflict(key) {
+  const { data } = await db.from("reports").select().match(key).maybeSingle();
+  if (!data) return setStatus("저장하지 못했습니다. 입력한 내용은 그대로 있으니 다시 저장하세요.", true);
+  setStatus("다른 사람이 먼저 저장해서 아직 저장하지 않았습니다", true);
+  $("conflict").replaceChildren(
+    h("strong", {}, "다른 사람이 먼저 저장했습니다. 아래가 지금 저장된 내용입니다."),
+    sheet(role, data),
+    h("p", {}, "내 입력은 아래 작성 칸에 그대로 있습니다. 필요한 내용을 합친 뒤 저장할 수 있습니다."),
+    h("div", { className: "acts" },
+      h("button", { type: "button", onclick: () => { base = data; $("conflict").hidden = true; setStatus("내용을 확인하고 저장을 눌러 주세요"); $("edit").elements.s.focus(); } }, "내 입력으로 계속 작성"),
+      h("button", { type: "button", onclick: () => { base = data; dirty = false; $("conflict").hidden = true; fillForm(data); } }, "저장된 내용 불러오기")));
+  $("conflict").hidden = false;
+  $("conflict").scrollIntoView({ block: "start" });
+}
+
+/* 시작 */
+db.auth.getSession().then(({ data }) => (data.session ? enter(data.session.user) : showLogin()));
+</script>
+</body>
+</html>
