@@ -108,6 +108,7 @@
 <script src="config.js"></script>
 <script>
 const TITLES = { center: "간호부 24시간 보고서(조리원)", ward: "간호과 24시간 보고서(병동)" };
+const NOTES = { center: "기타 보고사항", ward: "특이사항" };
 const SHIFTS = ["s", "d", "e", "n"];
 const $ = (id) => document.getElementById(id);
 const db = supabase.createClient(CONFIG.url, CONFIG.key);
@@ -233,7 +234,7 @@ function sheet(dept, r) {
     ...SHIFTS.map((k) => shiftRow(k,
       r?.[k].length ? h("span", {}, r[k].join(", ")) : h("span", { className: "empty" }, "없음"),
       h("span", {}, `${r?.[k].length ?? 0}명`))),
-    h("div", { className: "notes" }, h("strong", {}, "특이사항"),
+    h("div", { className: "notes" }, h("strong", {}, NOTES[dept]),
       r?.notes ? h("p", {}, r.notes) : h("p", { className: "empty" }, "없음")),
     dept === "center" ? h("div", { className: "counts" },
       h("span", {}, "입실 예정 ", people(r?.admit_expected)),
@@ -259,8 +260,8 @@ function fillForm(r) {
     }),
     role === "center" ? h("div", { className: "counts" },
       count("admit_expected", "입실 예정"), count("discharge_expected", "퇴실 예정")) : "",
-    h("label", { className: "notes" }, h("strong", {}, "특이사항"),
-      h("small", {}, "환자 이름이나 진료 내용은 적지 마세요."),
+    h("label", { className: "notes" }, h("strong", {}, NOTES[role]),
+      role === "ward" ? h("small", {}, "환자 이름이나 진료 내용은 적지 마세요.") : null,
       h("textarea", { name: "notes", maxLength: 5000, value: r?.notes ?? "" })),
     h("div", { className: "save" },
       h("button", { className: "primary", id: "saveBtn" }, "저장"),
